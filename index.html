@@ -28,7 +28,7 @@ input[type=color]{width:56px;height:36px;padding:2px}
 input[type=range]{flex:1;padding:0}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .grid input{width:100%}
-</style>
+.roster-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.roster-slot{display:flex;flex-direction:column;gap:4px;padding:10px;background:#102747;border:1px solid #31507c;text-align:left;min-width:0}.roster-slot b{font-size:15px;overflow-wrap:anywhere}.roster-slot small,.player-card small{font-size:10px;color:#b8c9e2}.player-pool{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.player-card{display:flex;flex-direction:column;align-items:center;gap:5px;padding:10px;background:#102747;border:2px solid #31507c;min-width:0}.player-card.selected{border-color:#d2ff54;background:#234322}.player-card b{font-size:16px}.player-avatar,.player-art{width:72px;height:72px;display:grid;place-items:center;object-fit:contain;background:#050914;border-radius:8px;font-size:24px;color:#51edff}.player-avatar{background:linear-gradient(145deg,#173e75,#101d36)}</style>
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -356,20 +356,44 @@ function matchMenu(){
  <label>Duración<select id="t"><option value="120">2 min</option><option value="180" selected>3 min</option><option value="300">5 min</option></select></label></div>`,
   [['¡JUGAR!','hot',()=>startMatch(RIVALS[+ui.querySelector('#r').value],{diff:+ui.querySelector('#d').value,len:+ui.querySelector('#t').value})],['Volver','alt',menu]]);
 }
+let editingPlayers=[];
+const PLAYER_POOL=[
+ ...NAMES.map((name,i)=>({name,role:i===0?'PORTERO':i<5?'DEFENSA':i<8?'CENTROCAMPISTA':'DELANTERO',vel:[5,7,6,6,4,8,9,7,8,8,8][i],shot:[4,7,6,5,6,6,5,7,8,7,9][i],def:[8,5,6,8,9,4,3,4,3,4,3][i],barou:false})),
+ {name:'Barou',role:'DELANTERO',vel:8,shot:10,def:5,barou:true}
+];
+function playerCard(p,selected){
+ const art=p.barou
+  ? '<img class="player-art" alt="Barou" src="'+barouSprite.src+'">'
+  : '<div class="player-avatar">'+esc(p.name.split(/\s+/).map(x=>x[0]).slice(0,2).join(''))+'</div>';
+ return '<button type="button" class="player-card'+(selected?' selected':'')+'" data-player="'+esc(p.name)+'">'+art+'<b>'+esc(p.name)+'</b><small>'+p.role+'</small><small>VEL '+p.vel+' · TIR '+p.shot+' · DEF '+p.def+'</small>'+(selected?'<small>EN TU EQUIPO</small>':'<small>SELECCIONAR</small>')+'</button>';
+}
+function choosePlayer(slot){
+ const current=editingPlayers[slot]||NAMES[slot];
+ screen('<div class="panel"><h2>ELIGE JUGADOR</h2><p>Posición '+(slot+1)+' · '+(slot===0?'PORTERO':'JUGADOR DE CAMPO')+'</p><div class="player-pool">'+PLAYER_POOL.map(p=>playerCard(p,p.name===current)).join('')+'</div></div>',[['VOLVER A LA PLANTILLA','alt',editor]]);
+ ui.querySelectorAll('.player-card').forEach(btn=>btn.addEventListener('click',()=>{
+  editingPlayers[slot]=btn.dataset.player;
+  editor();
+ }));
+}
 function editor(){
- const t=myTeam,stat=(id,n)=>`<label>${n}<input type="range" id="${id}" min="3" max="10" value="${+t[id]}"><b id="${id}v">${+t[id]}</b></label>`;
- screen(`<div class="panel"><h2>CREADOR DE EQUIPOS</h2>
- <label>Nombre<input id="name" maxlength="18" value="${esc(t.name)}"></label>
- <label>Color principal<input type="color" id="c1" value="${esc(t.c1)}"></label>
- <label>Color secundario<input type="color" id="c2" value="${esc(t.c2)}"></label>
- <label>Formación<select id="form">${['4-3-3','4-4-2','3-5-2'].map(f=>`<option ${f===t.form?'selected':''}>${f}</option>`).join('')}</select></label>
- <p>Reparte hasta <b>22 puntos</b> · usados: <b id="sum"></b></p>
- ${stat('vel','Velocidad')}${stat('tiro','Tiro')}${stat('def','Defensa')}
- <p>Jugadores (el 1 es el portero). Puedes elegir <b>Barou</b> en cualquier puesto.</p><datalist id="character-options">${[...NAMES,'Barou'].map(n=>`<option value="${esc(n)}">`).join('')}</datalist><div class="grid">${NAMES.map((n,i)=>`<input class="pn" list="character-options" maxlength="14" value="${esc(t.players[i]||n)}" aria-label="Jugador ${i+1}">`).join('')}</div></div>`,
-  [['GUARDAR EQUIPO','hot',()=>{
-   const v=id=>ui.querySelector('#'+id).value;
-   myTeam={name:v('name').trim()||DEF.name,c1:v('c1'),c2:v('c2'),form:v('form'),vel:+v('vel'),tiro:+v('tiro'),def:+v('def'),players:[...ui.querySelectorAll('.pn')].map((e,i)=>e.value.trim()||NAMES[i])};
-   store.set('team',myTeam);menu()}],['Volver sin guardar','alt',menu]]);
+ const t=myTeam;
+ editingPlayers=Array.isArray(editingPlayers)&&editingPlayers.length===11?[...editingPlayers]:[...Array.from({length:11},(_,i)=>t.players?.[i]||NAMES[i])];
+ const stat=(id,n)=>'<label>'+n+'<input type="range" id="'+id+'" min="3" max="10" value="'+(+t[id])+'"><b id="'+id+'v">'+(+t[id])+'</b></label>';
+ const slots=editingPlayers.map((name,i)=>'<button type="button" class="roster-slot" data-slot="'+i+'"><span>'+(i===0?'🧤':'⚽')+' '+(i+1)+'</span><b>'+esc(name)+'</b><small>CAMBIAR JUGADOR</small></button>').join('');
+ screen('<div class="panel"><h2>CREADOR DE EQUIPOS</h2>'+
+ '<label>Nombre del equipo<input id="name" maxlength="18" value="'+esc(t.name)+'"></label>'+
+ '<label>Color principal<input type="color" id="c1" value="'+esc(t.c1)+'"></label>'+
+ '<label>Color secundario<input type="color" id="c2" value="'+esc(t.c2)+'"></label>'+
+ '<label>Formación<select id="form">'+['4-3-3','4-4-2','3-5-2'].map(f=>'<option '+(f===t.form?'selected':'')+'>'+f+'</option>').join('')+'</select></label>'+
+ '<p>Reparte hasta <b>22 puntos</b> · usados: <b id="sum"></b></p>'+
+ stat('vel','Velocidad')+stat('tiro','Tiro')+stat('def','Defensa')+
+ '<h3>PLANTILLA · 11 JUGADORES</h3><p>Pulsa una posición para abrir el catálogo y fichar un futbolista.</p><div class="roster-grid">'+slots+'</div></div>',
+ [['GUARDAR EQUIPO','hot',()=>{
+  const v=id=>ui.querySelector('#'+id).value;
+  myTeam={name:v('name').trim()||DEF.name,c1:v('c1'),c2:v('c2'),form:v('form'),vel:+v('vel'),tiro:+v('tiro'),def:+v('def'),players:[...editingPlayers]};
+  store.set('team',myTeam);editingPlayers=[];menu();
+ }],['VOLVER SIN GUARDAR','alt',()=>{editingPlayers=[];menu()}]]);
+ ui.querySelectorAll('.roster-slot').forEach(btn=>btn.addEventListener('click',()=>choosePlayer(+btn.dataset.slot)));
  const ids=['vel','tiro','def'],el=id=>ui.querySelector('#'+id);
  const sync=changed=>{
   let sum=ids.reduce((s,i)=>s+ +el(i).value,0);
